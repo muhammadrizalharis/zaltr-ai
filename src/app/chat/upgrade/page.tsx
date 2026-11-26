@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSessionUser } from "@/server/auth";
-import { WaBuyLink } from "@/components/wa-buy-link";
+import { WaBuyLink, type WaBackup } from "@/components/wa-buy-link";
+import { waConfig, waUrl } from "@/components/wa-utils";
 
 export const metadata = { title: "Beli Kredit — calyzr.ai" };
 export const dynamic = "force-dynamic";
@@ -87,23 +88,30 @@ const PAKET: Array<{
 
 export default async function UpgradePage() {
   const user = await getSessionUser();
-  const waAdmin = (process.env.ZALTR_WA_ADMIN ?? "").replace(/[^0-9]/g, "");
+  const wa = waConfig();
+  const waAdmin = wa.primary;
 
-  const waLink = (p: (typeof PAKET)[number]) => {
-    const pesan = [
+  const pesanPaket = (p: (typeof PAKET)[number], catatan?: string) =>
+    [
       "Halo Admin calyzr.ai, saya ingin upgrade paket.",
+      ...(catatan ? [catatan] : []),
       "",
       `Email akun: ${user?.email ?? "-"}`,
       `Paket: ${p.nama}${p.kredit ? ` (${p.kredit.toLocaleString("id-ID")} kredit — ${p.harga})` : ""}`,
       "",
       "Mohon info cara pembayarannya. Terima kasih.",
     ].join("\n");
-    return `https://wa.me/${waAdmin}?text=${encodeURIComponent(pesan)}`;
-  };
+  const pesanUmum = (catatan?: string) =>
+    `Halo Admin calyzr.ai, saya ${user?.email ?? ""} ingin bertanya soal upgrade paket / pembayaran.${catatan ? `\n${catatan}` : ""}`;
+  const catatanCadangan = `(Saya sudah menghubungi ${wa.primaryLabel} tetapi belum ada balasan.)`;
 
-  const waUmum = `https://wa.me/${waAdmin}?text=${encodeURIComponent(
-    `Halo Admin calyzr.ai, saya ${user?.email ?? ""} ingin bertanya soal upgrade paket / pembayaran.`
-  )}`;
+  const waLink = (p: (typeof PAKET)[number]) => waUrl(waAdmin, pesanPaket(p));
+  const waUmum = waUrl(waAdmin, pesanUmum());
+  // Cadangan hanya aktif bila nomor kedua diisi (ZALTR_WA_BACKUP) dan berbeda dari nomor utama.
+  const backupFor = (text: string): WaBackup | undefined =>
+    wa.backup
+      ? { href: waUrl(wa.backup, text), label: wa.backupLabel, primaryLabel: wa.primaryLabel, waitSec: wa.waitSec }
+      : undefined;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-10">
@@ -156,6 +164,7 @@ export default async function UpgradePage() {
               <WaBuyLink
                 href={waLink(p)}
                 plan={p.nama.toLowerCase()}
+                backup={backupFor(pesanPaket(p, catatanCadangan))}
                 className={`mt-4 rounded-xl py-2 text-center text-sm font-semibold transition-opacity hover:opacity-90 ${
                   p.unggulan
                     ? "bg-gradient-to-r from-accent-a to-accent-b text-black"
@@ -180,6 +189,7 @@ export default async function UpgradePage() {
           {waAdmin ? (
             <WaBuyLink
               href={waUmum}
+              backup={backupFor(pesanUmum(catatanCadangan))}
               className="rounded-xl bg-gradient-to-r from-accent-a to-accent-b px-5 py-2.5 text-sm font-semibold text-black hover:opacity-90"
             >
               Chat Admin via WhatsApp →
